@@ -64,6 +64,11 @@ const messages = [
       },
       {
         type: "tool",
+        name: "skill",
+        state: { status: "completed", input: { id: "opencode" }, content: [] },
+      },
+      {
+        type: "tool",
         name: "read",
         state: { status: "error", input: { filePath: "/tmp/b.md" }, error: { message: "no" } },
       },
@@ -116,6 +121,8 @@ const children = [
 
   const skill = stats.skills.find((entry) => entry.name === "qa-checklist")
   assert.strictEqual(skill.count, 1, "a skill is counted once, by its activation")
+  const toolSkill = stats.skills.find((entry) => entry.name === "opencode")
+  assert.strictEqual(toolSkill.count, 1, "the skill tool call must count as a skill use")
 
   assert.strictEqual(stats.subagents.length, 1)
   assert.strictEqual(stats.subagents[0].title, "Разобрать задачу")
@@ -134,7 +141,7 @@ const children = [
   }
   const paged = await plugin.__test.listMessages(pagingClient, "ses")
   assert.strictEqual(paged.messages.length, 2)
-  assert.strictEqual(paged.truncated, true)
+  assert.strictEqual(paged.truncated, false, "a complete history is not truncated")
   assert.strictEqual(pagingInputs[0].order, "desc")
   assert.strictEqual(pagingInputs[1].order, undefined, "the cursor page must not send order")
   assert.strictEqual(pagingInputs[1].cursor, "next-page")

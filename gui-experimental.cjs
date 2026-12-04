@@ -9,7 +9,7 @@
 const { Command, MenuItem, Panel, Plugin, Slot } = require("@opencode/plugin/gui")
 const { createEffect, onCleanup } = require("solid-js")
 
-const MAX_PAGES = 5
+const MAX_PAGES = 25
 const PAGE_SIZE = 200
 
 /* ---------------------------------------------------------------- i18n */
@@ -170,7 +170,6 @@ function emptyTokens() {
 async function listMessages(client, sessionID) {
   const messages = []
   let cursor
-  let truncated = false
   for (let page = 0; page < MAX_PAGES; page += 1) {
     // The API rejects `order` together with a cursor: only the first page has it.
     const input = cursor ? { sessionID, limit: PAGE_SIZE, cursor } : { sessionID, limit: PAGE_SIZE, order: "desc" }
@@ -183,11 +182,11 @@ async function listMessages(client, sessionID) {
     }
     messages.push(...((response && response.data) || []))
     const next = response && response.cursor && response.cursor.next
-    if (!next) return { messages, truncated }
+    if (!next) return { messages, truncated: false }
     cursor = next
-    truncated = true
+    if (page === MAX_PAGES - 1) return { messages, truncated: true }
   }
-  return { messages, truncated }
+  return { messages, truncated: false }
 }
 
 function normalizeName(name) {
@@ -255,6 +254,7 @@ function summarize(info, messages, children, mcpServers) {
   const tools = new Map()
   const activatedSkills = new Map()
   const attachedSkills = new Map()
+  const skillCalls = new Map()
   const mcp = new Map()
   const domains = new Map()
   const files = new Set()
@@ -277,6 +277,12 @@ function summarize(info, messages, children, mcpServers) {
         tool.calls += 1
         if (state.status === "error") tool.failed += 1
         tools.set(name, tool)
+
+        if (normalizeName(name) === "skill") {
+          const input = state.input && typeof state.input === "object" ? state.input : {}
+          const skillName = input.id || input.name || input.skill
+          if (skillName) skillCalls.set(skillName, (skillCalls.get(skillName) || 0) + 1)
+        }
 
         const server = matchMcpServer(name, mcpServers)
         if (server) {
@@ -325,7 +331,10 @@ function summarize(info, messages, children, mcpServers) {
     }))
     .sort((left, right) => right.tokens - left.tokens)
 
-  const skills = activatedSkills.size ? activatedSkills : attachedSkills
+  const skills = new Map()
+  for (const [name, count] of attachedSkills) skills.set(name, count)
+  for (const [name, count] of activatedSkills) if (!skills.has(name)) skills.set(name, count)
+  for (const [name, count] of skillCalls) skills.set(name, count)
   return {
     tokens,
     cost,
