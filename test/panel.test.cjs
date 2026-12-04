@@ -153,6 +153,18 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
   assert.ok(text.includes("docs.google.com"), "the web source is missing")
   assert.ok(text.includes("a.md"), "the file source is missing")
 
+  const messageFail = {
+    ...session,
+    server: {
+      id: "sidecar",
+      client: { ...client, message: { list: async () => { throw new Error("messages down") } } },
+    },
+  }
+  const withoutMessages = plugin.__test.renderPanel(ctx, messageFail)
+  await sleep(60)
+  assert.ok(textOf(withoutMessages).includes("Сообщения недоступны"), `the message warning is missing: ${textOf(withoutMessages)}`)
+  assert.ok(textOf(withoutMessages).includes("Токены"), "tokens must still render without messages")
+
   const failing = {
     ...session,
     server: {

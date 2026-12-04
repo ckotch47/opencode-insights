@@ -179,6 +179,18 @@ const children = [
   assert.strictEqual(result.stats.subagents.length, 1)
   assert.strictEqual(result.stats.mcp[0].server, "tracker-mcp")
 
+  const messageFailClient = {
+    ...client,
+    message: { list: async () => { throw new Error("messages down") } },
+  }
+  const partialStats = await plugin.__test.collectStats({
+    id: "ses",
+    directory: "/tmp/project",
+    server: { id: "sidecar", client: messageFailClient },
+  })
+  assert.match(partialStats.messageError, /messages down/)
+  assert.ok(partialStats.stats.tokens.input > 0, "tokens must survive a message read failure")
+
   console.log("OK opencode-insights stats")
 })().catch((error) => {
   console.error("[FAIL]", error)

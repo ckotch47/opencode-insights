@@ -23,7 +23,7 @@ const i18n = {
     "menu.title": "Insights",
     "state.loading": "Collecting insights…",
     "state.error": "Could not read the session",
-    "state.empty": "No data yet",
+    "state.messageError": "Messages are unavailable",
     "overview.tokens": "Tokens",
     "overview.cost": "Cost",
     "overview.steps": "Steps",
@@ -43,7 +43,7 @@ const i18n = {
     "sources.web": "Web",
     "sources.files": "Files",
     "sources.none": "No sources",
-    "sources.fileCount": "{{count}} files read",
+    "sources.fileCount": "{{count}} files touched",
     "tools.title": "Tools",
     "tools.none": "No tool calls",
     "tools.failed": "{{count}} errors",
@@ -61,7 +61,7 @@ const i18n = {
     "menu.title": "Статистика",
     "state.loading": "Собираю статистику…",
     "state.error": "Не удалось прочитать сессию",
-    "state.empty": "Данных пока нет",
+    "state.messageError": "Сообщения недоступны",
     "overview.tokens": "Токены",
     "overview.cost": "Стоимость",
     "overview.steps": "Шаги",
@@ -81,7 +81,7 @@ const i18n = {
     "sources.web": "Web",
     "sources.files": "Файлы",
     "sources.none": "Источников нет",
-    "sources.fileCount": "{{count}} файлов прочитано",
+    "sources.fileCount": "{{count}} файлов затронуто",
     "tools.title": "Инструменты",
     "tools.none": "Вызовов инструментов нет",
     "tools.failed": "{{count}} ошибок",
@@ -357,16 +357,19 @@ async function collectStats(session) {
 
   const info = await client.session.get({ sessionID: session.id })
   const childInput = { parentID: session.id, limit: 100, order: "asc" }
-  if (directory) childInput.directory = directory
   const mcpInput = directory ? { location: { directory } } : {}
-  const [{ messages, truncated }, childrenResponse, mcpResponse] = await Promise.all([
-    listMessages(client, session.id).catch(() => ({ messages: [], truncated: false })),
+  const [messageResult, childrenResponse, mcpResponse] = await Promise.all([
+    listMessages(client, session.id).catch((error) => ({ messages: [], truncated: false, error })),
     client.session.list(childInput).catch(() => ({ data: [] })),
     client.mcp.list(mcpInput).catch(() => ({ data: [] })),
   ])
   const children = (childrenResponse && childrenResponse.data) || []
   const mcpServers = (mcpResponse && mcpResponse.data) || []
-  return { stats: summarize(info, messages, children, mcpServers), truncated }
+  return {
+    stats: summarize(info, messageResult.messages, children, mcpServers),
+    truncated: messageResult.truncated,
+    messageError: messageResult.error ? String(messageResult.error.message || messageResult.error) : undefined,
+  }
 }
 
 /* ------------------------------------------------------------------- ui */
@@ -412,19 +415,19 @@ function row(ctx, label, value, options = {}) {
   return node
 }
 
-function emptyRow(ctx) {
-  return el("div", { class: "px-1 py-1 text-[11px] text-v2-text-text-faint", text: ctx.t("state.empty") })
-}
-
 function buildReport(ctx, session, stats, truncated) {
   const nodes = []
   const t = ctx.t
 
   const tokens = stats.tokens
+  const cache = tokens.cacheRead + tokens.cacheWrite
+  const tokenHint =
+    `${fmtCount(tokens.input)} ${t("tokens.input")} · ${fmtCount(tokens.output)} ${t("tokens.output")}` +
+    (cache ? ` · ${fmtCount(cache)} ${t("tokens.cache")}` : "")
   const overview = el(
     "div",
     { style: "display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 2px 4px 0;" },
-    tile(ctx, t("overview.tokens"), fmtCount(tokens.input + tokens.output), `${fmtCount(tokens.input)} ${t("tokens.input")} · ${fmtCount(tokens.output)} ${t("tokens.output")}`),
+    tile(ctx, t("overview.tokens"), fmtCount(tokens.input + tokens.output), tokenHint),
     tile(ctx, t("overview.cost"), fmtCost(stats.cost)),
     tile(ctx, t("overview.steps"), fmtCount(stats.steps)),
     tile(ctx, t("overview.messages"), fmtCount(stats.messages)),
@@ -556,7 +559,16 @@ function renderReport(ctx, session, options = {}) {
     try {
       const result = await collectStats(session)
       if (disposed) return
-      body.replaceChildren(...buildReport(ctx, session, result.stats, result.truncated))
+      const nodes = buildReport(ctx, session, result.stats, result.truncated)
+      if (result.messageError) {
+        nodes.unshift(
+          el("div", {
+            style: "padding: 4px 8px 0; font-size: 10px; color: var(--v2-state-fg-warning);",
+            text: `${ctx.t("state.messageError")}: ${result.messageError}`,
+          }),
+        )
+      }
+      body.replaceChildren(...nodes)
       if (options.onOpenPanel) {
         body.append(
           el(
