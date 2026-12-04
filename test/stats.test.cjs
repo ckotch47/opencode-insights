@@ -122,6 +122,35 @@ const children = [
   assert.strictEqual(stats.subagents[0].tokens, 15)
   assert.strictEqual(stats.subagents[0].cost, 0.02)
 
+  const pagingInputs = []
+  const pagingClient = {
+    message: {
+      list: async (input) => {
+        pagingInputs.push(input)
+        if (!input.cursor) return { data: [{ type: "assistant", content: [] }], cursor: { next: "next-page" } }
+        return { data: [{ type: "assistant", content: [] }], cursor: {} }
+      },
+    },
+  }
+  const paged = await plugin.__test.listMessages(pagingClient, "ses")
+  assert.strictEqual(paged.messages.length, 2)
+  assert.strictEqual(paged.truncated, true)
+  assert.strictEqual(pagingInputs[0].order, "desc")
+  assert.strictEqual(pagingInputs[1].order, undefined, "the cursor page must not send order")
+  assert.strictEqual(pagingInputs[1].cursor, "next-page")
+
+  const failingPageClient = {
+    message: {
+      list: async (input) => {
+        if (!input.cursor) return { data: [{ type: "assistant", content: [] }], cursor: { next: "broken" } }
+        throw new Error("InvalidCursorError")
+      },
+    },
+  }
+  const partial = await plugin.__test.listMessages(failingPageClient, "ses")
+  assert.strictEqual(partial.messages.length, 1, "a later page failure must keep earlier messages")
+  assert.strictEqual(partial.truncated, true)
+
   const client = {
     session: {
       get: async () => info,

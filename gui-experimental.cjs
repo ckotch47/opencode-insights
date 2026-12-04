@@ -172,7 +172,15 @@ async function listMessages(client, sessionID) {
   let cursor
   let truncated = false
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const response = await client.message.list({ sessionID, limit: PAGE_SIZE, order: "asc", cursor })
+    // The API rejects `order` together with a cursor: only the first page has it.
+    const input = cursor ? { sessionID, limit: PAGE_SIZE, cursor } : { sessionID, limit: PAGE_SIZE, order: "desc" }
+    let response
+    try {
+      response = await client.message.list(input)
+    } catch (error) {
+      if (page === 0) throw error
+      return { messages, truncated: true }
+    }
     messages.push(...((response && response.data) || []))
     const next = response && response.cursor && response.cursor.next
     if (!next) return { messages, truncated }
@@ -493,8 +501,10 @@ function buildReport(ctx, session, stats, truncated) {
 }
 
 function renderReport(ctx, session, options = {}) {
-  const root = el("div", { class: "flex min-h-0 flex-1 flex-col" })
-  const body = el("div", { class: "min-h-0 flex-1 overflow-y-auto px-2 pb-2" })
+  const fill = options.fill !== false
+  const root = el("div", { class: `flex min-h-0 flex-col ${fill ? "flex-1" : ""}` })
+  const body = el("div", { class: `min-h-0 overflow-y-auto px-2 pb-2 ${fill ? "flex-1" : ""}` })
+  if (options.maxBodyHeight) body.style.maxHeight = options.maxBodyHeight
   const title = el("div", { class: "min-w-0 flex-1 truncate px-1 text-[13px] font-medium text-v2-text-text-base", text: ctx.t("panel.title") })
   const refresh = el(
     "button",
@@ -614,6 +624,8 @@ function renderHeader(ctx, input) {
     const session = input.session
     const report = renderReport(ctx, session, {
       onClose: close,
+      fill: false,
+      maxBodyHeight: "min(60vh, 420px)",
       onOpenPanel: () => {
         close()
         openPanel(ctx, session)
