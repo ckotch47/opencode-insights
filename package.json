@@ -1,0 +1,20 @@
+{
+  "name": "opencode-insights",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Session insights: tokens, subagents, tools, sources and skills for OpenCode Desktop",
+  "keywords": ["opencode", "opencode-plugin", "insights", "usage", "subagents", "skills"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ckotch47/opencode-insights.git"
+  },
+  "exports": {
+    "./gui-experimental": "./gui-experimental.cjs"
+  },
+  "scripts": {
+    "test": "node test/stats.test.cjs && node test/panel.test.cjs && node test/slot.test.cjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
