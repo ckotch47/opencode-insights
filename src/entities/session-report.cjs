@@ -8,6 +8,7 @@ function fmtTokens(tokens) {
 
 const MAX_PAGES = 25
 const PAGE_SIZE = 200
+const MAX_ANALYSIS_MESSAGES = MAX_PAGES * PAGE_SIZE
 
 /* ---------------------------------------------------------------- data */
 
@@ -24,26 +25,27 @@ function emptyTokens() {
   return { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }
 }
 
-async function listMessages(client, sessionID) {
+async function listMessages(client, sessionID, requestedLimit = MAX_ANALYSIS_MESSAGES) {
+  const limit = Math.max(1, Math.min(MAX_ANALYSIS_MESSAGES, Math.floor(Number(requestedLimit) || MAX_ANALYSIS_MESSAGES)))
   const messages = []
   let cursor
-  for (let page = 0; page < MAX_PAGES; page += 1) {
+  for (let page = 0; page < Math.ceil(limit / PAGE_SIZE); page += 1) {
     // The API rejects `order` together with a cursor: only the first page has it.
-    const input = cursor ? { sessionID, limit: PAGE_SIZE, cursor } : { sessionID, limit: PAGE_SIZE, order: "desc" }
+    const input = cursor ? { sessionID, limit: Math.min(PAGE_SIZE, limit - messages.length), cursor } : { sessionID, limit: Math.min(PAGE_SIZE, limit), order: "desc" }
     let response
     try {
       response = await client.message.list(input)
     } catch (error) {
       if (page === 0) throw error
-      return { messages, truncated: true }
+      return { messages, truncated: true, limit }
     }
-    messages.push(...((response && response.data) || []))
+    messages.push(...((response && response.data) || []).slice(0, limit - messages.length))
     const next = response && response.cursor && response.cursor.next
-    if (!next) return { messages, truncated: false }
+    if (!next) return { messages, truncated: false, limit }
     cursor = next
-    if (page === MAX_PAGES - 1) return { messages, truncated: true }
+    if (messages.length >= limit || page === Math.ceil(limit / PAGE_SIZE) - 1) return { messages, truncated: true, limit }
   }
-  return { messages, truncated: false }
+  return { messages, truncated: false, limit }
 }
 
 function normalizeName(name) {
@@ -207,7 +209,7 @@ function summarize(info, messages, children, mcpServers) {
   }
 }
 
-async function collectStats(session) {
+async function collectStats(session, requestedLimit = MAX_ANALYSIS_MESSAGES) {
   const client = session.server && session.server.client
   if (!client) throw new Error("session client is unavailable")
   const directory = session.directory || ""
@@ -216,7 +218,7 @@ async function collectStats(session) {
   const childInput = { parentID: session.id, limit: 100, order: "asc" }
   const mcpInput = directory ? { location: { directory } } : {}
   const [messageResult, childrenResponse, mcpResponse] = await Promise.all([
-    listMessages(client, session.id).catch((error) => ({ messages: [], truncated: false, error })),
+    listMessages(client, session.id, requestedLimit).catch((error) => ({ messages: [], truncated: false, error, limit: requestedLimit })),
     client.session.list(childInput).catch(() => ({ data: [] })),
     client.mcp.list(mcpInput).catch(() => ({ data: [] })),
   ])
@@ -225,9 +227,11 @@ async function collectStats(session) {
   return {
     stats: summarize(info, messageResult.messages, children, mcpServers),
     truncated: messageResult.truncated,
+    analyzedMessages: messageResult.messages.length,
+    analysisLimit: messageResult.limit,
     messageError: messageResult.error ? String(messageResult.error.message || messageResult.error) : undefined,
   }
 }
 
 
-module.exports = { collectStats, summarize, listMessages, fmtTokens }
+module.exports = { collectStats, summarize, listMessages, fmtTokens, MAX_ANALYSIS_MESSAGES }

@@ -8,7 +8,7 @@
 
 const { Command, MenuItem, Panel, Plugin, Slot } = require("@opencode/plugin/gui")
 
-const { collectStats, summarize, listMessages } = require("../entities/session-report.cjs")
+const { collectStats, summarize, listMessages, MAX_ANALYSIS_MESSAGES } = require("../entities/session-report.cjs")
 
 const i18n = {
   en: {
@@ -44,6 +44,8 @@ const i18n = {
     "tools.none": "No tool calls",
     "tools.failed": "{{count}} errors",
     "truncated": "Only the latest messages are counted",
+    "analysis.range": "Analyze latest messages",
+    "analysis.count": "Analyzed {{count}} messages",
     "refresh": "Refresh",
     "retry": "Retry",
     "close": "Close",
@@ -83,6 +85,8 @@ const i18n = {
     "tools.none": "Вызовов инструментов нет",
     "tools.failed": "{{count}} ошибок",
     "truncated": "Учтены только последние сообщения",
+    "analysis.range": "Анализировать последние сообщения",
+    "analysis.count": "Проанализировано сообщений: {{count}}",
     "refresh": "Обновить",
     "retry": "Повторить",
     "close": "Закрыть",
@@ -144,4 +148,4 @@ module.exports = Plugin.define({
 
 module.exports.default = module.exports
 module.exports.__esModule = true
-module.exports.__test = { collectStats, summarize, listMessages, renderHeader, renderPanel, renderReport }
+module.exports.__test = { collectStats, summarize, listMessages, MAX_ANALYSIS_MESSAGES, renderHeader, renderPanel, renderReport }

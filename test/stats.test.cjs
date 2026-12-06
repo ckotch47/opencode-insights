@@ -147,6 +147,18 @@ const children = [
   assert.strictEqual(pagingInputs[1].order, undefined, "the cursor page must not send order")
   assert.strictEqual(pagingInputs[1].cursor, "next-page")
 
+  const boundedInputs = []
+  const bounded = await plugin.__test.listMessages({
+    message: { list: async (input) => {
+      boundedInputs.push(input)
+      return { data: Array.from({ length: input.limit }, () => ({ type: "assistant", content: [] })), cursor: { next: "more" } }
+    } },
+  }, "ses", 201)
+  assert.strictEqual(bounded.messages.length, 201)
+  assert.strictEqual(bounded.truncated, true, "cursor indicates older messages were omitted")
+  assert.deepStrictEqual(boundedInputs.map((input) => input.limit), [200, 1])
+  assert.strictEqual(plugin.__test.MAX_ANALYSIS_MESSAGES, 5000)
+
   const failingPageClient = {
     message: {
       list: async (input) => {

@@ -61,7 +61,7 @@ function row(ctx, label, value, options = {}) {
   return node
 }
 
-function buildReport(ctx, session, stats, truncated) {
+function buildReport(ctx, session, stats, truncated, analysisLimit = 5000) {
   const nodes = []
   const t = ctx.t
 
@@ -79,10 +79,11 @@ function buildReport(ctx, session, stats, truncated) {
     tile(ctx, t("overview.messages"), fmtCount(stats.messages)),
   )
   nodes.push(overview)
-
-  if (truncated) {
-    nodes.push(el("div", { class: "px-2 pt-1 text-[10px] text-v2-text-text-faint", text: t("truncated") }))
-  }
+  nodes.push(el("div", {
+    class: "px-2 pt-1 text-[10px] text-v2-text-text-faint",
+    role: "status",
+    text: `${ctx.t("analysis.count", { count: stats.messages })}${truncated ? ` · ${ctx.t("truncated")}` : ""}`,
+  }))
 
   if (stats.models.length) {
     const models = section(ctx, t("models.title"))
@@ -204,14 +205,35 @@ function renderReport(ctx, session, options = {}) {
   let disposed = false
   let hasContent = false
   let loadRevision = 0
+  let analysisLimit = Math.min(5000, Math.max(1, Number(options.analysisLimit) || 5000))
   const load = async () => {
     const revision = ++loadRevision
     status.textContent = ctx.t("state.loading")
     if (!hasContent) body.replaceChildren(el("div", { class: "px-1 py-2 text-[12px] text-v2-text-text-faint", role: "status", text: ctx.t("state.loading") }))
     try {
-      const result = await collectStats(session)
+      const result = await collectStats(session, analysisLimit)
       if (disposed || revision !== loadRevision) return
-      const nodes = buildReport(ctx, session, result.stats, result.truncated)
+      const nodes = buildReport(ctx, session, result.stats, result.truncated, analysisLimit)
+      const selector = el(
+        "label",
+        { class: "flex items-center justify-between gap-2 px-2 py-1 text-[11px] text-v2-text-text-faint" },
+        el("span", { text: ctx.t("analysis.range") }),
+        el(
+          "select",
+          {
+            "aria-label": ctx.t("analysis.range"),
+            class: "rounded px-1 py-0.5",
+            onchange: (event) => {
+              analysisLimit = Number(event.currentTarget.value)
+              void load()
+            },
+          },
+          ...[500, 1000, 2500, 5000].map((value) =>
+            el("option", { value: String(value), selected: value === analysisLimit, text: String(value) }),
+          ),
+        ),
+      )
+      nodes.unshift(selector)
       if (result.messageError) {
         nodes.unshift(
           el("div", {
