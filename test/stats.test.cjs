@@ -19,7 +19,8 @@ Module._load = function (request, parent, isMain) {
   return loads.call(this, request, parent, isMain)
 }
 
-const plugin = require("../gui-experimental.cjs")
+const pluginBundle = require("../gui-experimental.cjs")
+const plugin = pluginBundle.default || pluginBundle
 
 const tokens = (input, output, reasoning = 0, read = 0, write = 0) => ({
   input,

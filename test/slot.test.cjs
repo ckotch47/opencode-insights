@@ -85,7 +85,8 @@ Module._load = function (request, parent, isMain) {
   return loads.call(this, request, parent, isMain)
 }
 
-const plugin = require("../gui-experimental.cjs")
+const pluginBundle = require("../gui-experimental.cjs")
+const plugin = pluginBundle.default || pluginBundle
 const messages = plugin.i18n.ru
 const t = (key, params) => {
   let text = messages[key]
